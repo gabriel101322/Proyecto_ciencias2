@@ -105,9 +105,13 @@ export function calculateIndexStructure(params: IndexCalcParams): IndexCalcResul
   // 9. Texto resumen (banner)
   let summaryText = ""
   if (indexType === "primario") {
-    summaryText = `Índice Primario (no denso): ri = b = ${b} (una entrada por bloque de datos). bfri = ⌊${B}/${Ri}⌋ = ${bfri} registros índice/bloque → bi = ⌈${ri}/${bfri}⌉ = ${bi} bloques de índice.`
+    summaryText = `Índice Primario (no denso): ri = b = ${b} (una entrada por bloque de datos). bfri = ⌊${B}/${Ri}⌋ = ${bfri} registros índice/bloque → bi₁ = ⌈${ri}/${bfri}⌉ = ${bi} bloques de índice.`
   } else {
-    summaryText = `Índice Secundario (denso): ri = r = ${r} (una entrada por registro de datos). bfri = ⌊${B}/${Ri}⌋ = ${bfri} registros índice/bloque → bi = ⌈${ri}/${bfri}⌉ = ${bi} bloques de índice.`
+    summaryText = `Índice Secundario (denso): ri = r = ${r} (una entrada por registro de datos). bfri = ⌊${B}/${Ri}⌋ = ${bfri} registros índice/bloque → bi₁ = ⌈${ri}/${bfri}⌉ = ${bi} bloques de índice.`
+  }
+
+  if (mode === "multinivel") {
+    summaryText += ` Estructura en pirámide jerárquica de ${levels.length} niveles hasta la raíz (Nivel ${levels.length}: 1 solo bloque bi = 1). Total de accesos a disco = ${accessesWithIndex} (${levels.length} niveles de índice + 1 acceso a datos).`
   }
 
   return {

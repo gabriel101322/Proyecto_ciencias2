@@ -12,8 +12,8 @@ interface ExternalIndexViewProps {
 }
 
 export default function ExternalIndexView({ onSave, onOpen }: ExternalIndexViewProps) {
-  // ── Estado de los inputs (empiezan limpios según pedido del usuario) ──
-  const [mode, setMode] = useState<"un_nivel" | "multinivel">("un_nivel")
+  // ── Estado de los inputs (Multinivel por defecto para esquema en pirámide) ──
+  const [mode, setMode] = useState<"un_nivel" | "multinivel">("multinivel")
   const [indexType, setIndexType] = useState<"primario" | "secundario">("primario")
   const [rInput, setRInput] = useState<string>("")
   const [bInput, setBInput] = useState<string>("")
@@ -29,6 +29,28 @@ export default function ExternalIndexView({ onSave, onOpen }: ExternalIndexViewP
   const [lines, setLines] = useState<
     Array<{ x1: number; y1: number; x2: number; y2: number; label: string }>
   >([])
+
+  const handleLoadExample = () => {
+    const r = 30556
+    const B = 1024
+    const R = 100
+    const Ri = 15
+    setRInput("30556")
+    setBInput("1024")
+    setRecSizeInput("100")
+    setRiInput("15")
+    setIndexType("primario")
+    setErrorMsg(null)
+    const calc = calculateIndexStructure({
+      r,
+      B,
+      R,
+      Ri,
+      indexType: "primario",
+      mode: "multinivel",
+    })
+    if (calc) setResults(calc)
+  }
 
   const handleCalculate = () => {
     const r = parseInt(rInput, 10)
@@ -155,12 +177,36 @@ export default function ExternalIndexView({ onSave, onOpen }: ExternalIndexViewP
         <div className="flex items-center rounded-xl bg-white/80 p-1 border border-[#52241A]/15 shadow-xs relative">
           <button
             onClick={() => {
+              setMode("multinivel")
+              if (results) {
+                setResults(calculateIndexStructure({ ...results.params, mode: "multinivel" }))
+              }
+            }}
+            className={`relative rounded-lg px-4 py-2 text-xs font-bold transition-colors select-none z-10 ${
+              mode === "multinivel"
+                ? "text-white"
+                : "text-[#52241A]/70 hover:text-[#52241A]"
+            }`}
+          >
+            {mode === "multinivel" && (
+              <motion.div
+                layoutId="indexModeTabPill"
+                className="absolute inset-0 rounded-lg bg-[#52241A] shadow-xs"
+                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-1.5">
+              <span>🔺</span> Multinivel (Pirámide hasta Raíz)
+            </span>
+          </button>
+          <button
+            onClick={() => {
               setMode("un_nivel")
               if (results) {
                 setResults(calculateIndexStructure({ ...results.params, mode: "un_nivel" }))
               }
             }}
-            className={`relative rounded-lg px-5 py-2 text-xs font-bold transition-colors select-none z-10 ${
+            className={`relative rounded-lg px-4 py-2 text-xs font-bold transition-colors select-none z-10 ${
               mode === "un_nivel"
                 ? "text-white"
                 : "text-[#52241A]/70 hover:text-[#52241A]"
@@ -174,28 +220,6 @@ export default function ExternalIndexView({ onSave, onOpen }: ExternalIndexViewP
               />
             )}
             <span className="relative z-10">Un Nivel</span>
-          </button>
-          <button
-            onClick={() => {
-              setMode("multinivel")
-              if (results) {
-                setResults(calculateIndexStructure({ ...results.params, mode: "multinivel" }))
-              }
-            }}
-            className={`relative rounded-lg px-5 py-2 text-xs font-bold transition-colors select-none z-10 ${
-              mode === "multinivel"
-                ? "text-white"
-                : "text-[#52241A]/70 hover:text-[#52241A]"
-            }`}
-          >
-            {mode === "multinivel" && (
-              <motion.div
-                layoutId="indexModeTabPill"
-                className="absolute inset-0 rounded-lg bg-[#52241A] shadow-xs"
-                transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              />
-            )}
-            <span className="relative z-10">Multinivel</span>
           </button>
         </div>
 
@@ -330,6 +354,13 @@ export default function ExternalIndexView({ onSave, onOpen }: ExternalIndexViewP
             className="h-10 shrink-0 rounded-lg bg-[#6B2E24] px-5 text-[13px] font-bold text-white shadow-sm transition hover:bg-[#52241A] active:scale-[0.98]"
           >
             Crear estructura
+          </button>
+
+          <button
+            onClick={handleLoadExample}
+            className="h-10 shrink-0 rounded-lg border border-[#52241A]/20 bg-white px-4 text-[13px] font-medium text-[#52241A] shadow-sm transition hover:bg-[#52241A]/5"
+          >
+            Ejemplo guiado
           </button>
 
           <button
@@ -481,7 +512,7 @@ export default function ExternalIndexView({ onSave, onOpen }: ExternalIndexViewP
               </div>
             </div>
 
-            {/* ── Visualización de la Estructura (como en la Imagen 3) ── */}
+            {/* ── Visualización de la Estructura ── */}
             <div className="rounded-2xl border border-[#52241A]/15 bg-white p-5 shadow-sm flex flex-col gap-4">
               <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[#52241A]/10">
                 <h3 className="text-md font-bold text-[#52241A]">
@@ -500,372 +531,717 @@ export default function ExternalIndexView({ onSave, onOpen }: ExternalIndexViewP
 
               {/* Contenedor relativo para columnas y punteros SVG */}
               <div ref={containerRef} className="relative w-full overflow-x-auto py-4">
-                {/* Capa de Punteros SVG */}
-                <svg className="pointer-events-none absolute inset-0 size-full z-10">
-                  <defs>
-                    <marker
-                      id="arrow"
-                      viewBox="0 0 10 10"
-                      refX="6"
-                      refY="5"
-                      markerWidth="6"
-                      markerHeight="6"
-                      orient="auto-start-reverse"
-                    >
-                      <path d="M 0 1 L 8 5 L 0 9 z" fill="#3b82f6" />
-                    </marker>
-                  </defs>
-                  {lines.map((line, idx) => {
-                    const dx = line.x2 - line.x1
-                    const cx1 = line.x1 + dx * 0.4
-                    const cy1 = line.y1
-                    const cx2 = line.x1 + dx * 0.6
-                    const cy2 = line.y2
+                  {/* Capa de Punteros SVG */}
+                  <svg className="pointer-events-none absolute inset-0 size-full z-10">
+                    <defs>
+                      <marker
+                        id="arrow"
+                        viewBox="0 0 10 10"
+                        refX="6"
+                        refY="5"
+                        markerWidth="6"
+                        markerHeight="6"
+                        orient="auto-start-reverse"
+                      >
+                        <path d="M 0 1 L 8 5 L 0 9 z" fill="#3b82f6" />
+                      </marker>
+                    </defs>
+                    {lines.map((line, idx) => {
+                      const dx = line.x2 - line.x1
+                      const cx1 = line.x1 + dx * 0.4
+                      const cy1 = line.y1
+                      const cx2 = line.x1 + dx * 0.6
+                      const cy2 = line.y2
 
-                    return (
-                      <path
-                        key={`line-${idx}-${line.label}`}
-                        d={`M ${line.x1} ${line.y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${line.x2} ${line.y2}`}
-                        fill="none"
-                        stroke="#3b82f6"
-                        strokeWidth="1.8"
-                        strokeDasharray={line.label.includes("ellipsis") ? "4 3" : undefined}
-                        markerEnd="url(#arrow)"
-                      />
-                    )
-                  })}
-                </svg>
+                      return (
+                        <path
+                          key={`line-${idx}-${line.label}`}
+                          d={`M ${line.x1} ${line.y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${line.x2} ${line.y2}`}
+                          fill="none"
+                          stroke="#3b82f6"
+                          strokeWidth="1.8"
+                          strokeDasharray={line.label.includes("ellipsis") ? "4 3" : undefined}
+                          markerEnd="url(#arrow)"
+                        />
+                      )
+                    })}
+                  </svg>
 
-                {/* Sub-etiquetas de encabezado */}
-                <div className="grid grid-cols-2 gap-16 min-w-[650px] mb-3 px-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#52241A] uppercase tracking-wider">
-                      Est. Índice ({results.params.indexType === "primario" ? "no denso" : "denso"})
-                    </span>
-                    <span className="rounded-full bg-blue-100 text-blue-800 px-2.5 py-0.5 text-[10px] font-bold">
-                      {results.bi} bloques
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-[#52241A]/50 lowercase">
-                      puntero
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#52241A] uppercase tracking-wider">
-                        Est. Datos
-                      </span>
-                      <span className="rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[10px] font-bold">
-                        {results.b} bloques
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Grid con las dos columnas de bloques */}
-                <div className="grid grid-cols-2 gap-16 min-w-[650px] px-2 text-xs">
-                  {/* ── COLUMNA IZQUIERDA: BLOQUES DE ÍNDICE ──────────────── */}
-                  <div className="flex flex-col gap-4">
-                    {/* Bloque B1 del Índice */}
-                    <div className="rounded-xl border border-slate-300 bg-slate-50/70 overflow-hidden shadow-xs">
-                      <div className="bg-slate-200/80 px-3 py-1 font-bold text-slate-800 text-center text-[11px]">
-                        B1
-                      </div>
-                      <div className="divide-y divide-slate-200 text-[11px] font-mono">
-                        <div
-                          data-pointer-from="b1_to_b1"
-                          className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
-                        >
-                          <span className="text-slate-700">1</span>
-                          <span className="font-semibold text-slate-900">Reg 1</span>
-                        </div>
-
-                        <div
-                          data-pointer-from="b1_to_b2"
-                          className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
-                        >
-                          <span className="text-slate-700">2</span>
-                          <span className="font-semibold text-slate-900">Reg 2</span>
-                        </div>
-
-                        {results.bfri > 3 && (
-                          <div className="py-1 text-center text-slate-400 bg-slate-50">
-                            · · ·
-                          </div>
-                        )}
-
-                        <div
-                          data-pointer-from="b1_to_b_last_in_b1"
-                          className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
-                        >
-                          <span className="text-slate-700">{results.bfri}</span>
-                          <span className="font-semibold text-slate-900">
-                            Reg {results.bfri}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Bloque B2 del Índice (si bi >= 2) */}
-                    {results.bi >= 2 && (
-                      <div className="rounded-xl border border-slate-300 bg-slate-50/70 overflow-hidden shadow-xs">
-                        <div className="bg-slate-200/80 px-3 py-1 font-bold text-slate-800 text-center text-[11px]">
-                          B2
-                        </div>
-                        <div className="divide-y divide-slate-200 text-[11px] font-mono">
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-slate-700">{results.bfri + 1}</span>
-                            <span className="font-semibold text-slate-900">
-                              Reg {results.bfri + 1}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-slate-700">{results.bfri + 2}</span>
-                            <span className="font-semibold text-slate-900">
-                              Reg {results.bfri + 2}
-                            </span>
-                          </div>
-
-                          {results.bfri > 3 && (
-                            <div className="py-1 text-center text-slate-400 bg-slate-50">
-                              · · ·
+                  {/* Renderizado de columnas: Desde Raíz a la izquierda hasta Datos a la derecha */}
+                  {results.levels.length > 1 ? (
+                    <div className="flex items-start gap-12 min-w-max px-2 text-xs">
+                      {/* Columna 1: Raíz (Nivel t) */}
+                      {(() => {
+                        const rootLvl = results.levels[results.levels.length - 1]
+                        return (
+                          <div className="flex flex-col gap-4 w-52 shrink-0">
+                            <div className="flex items-center justify-between border-b border-amber-300 pb-1">
+                              <span className="text-[11px] font-bold text-amber-900 uppercase">
+                                👑 Raíz (Nivel {rootLvl.level})
+                              </span>
+                              <span className="rounded-full bg-amber-200 text-amber-900 px-2 py-0.5 text-[10px] font-bold">
+                                1 bloque
+                              </span>
                             </div>
-                          )}
 
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-slate-700">{results.bfri * 2}</span>
-                            <span className="font-semibold text-slate-900">
-                              Reg {results.bfri * 2}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                            <div className="rounded-xl border-2 border-amber-400 bg-amber-50/80 overflow-hidden shadow-xs">
+                              <div className="bg-amber-200/90 px-3 py-1 font-bold text-amber-950 text-center text-[11px]">
+                                B1 (Raíz)
+                              </div>
+                              <div className="divide-y divide-amber-200 text-[11px] font-mono">
+                                <div
+                                  data-pointer-from="root_to_next_b1"
+                                  className="flex items-center justify-between px-3 py-1 bg-white hover:bg-amber-100/50"
+                                >
+                                  <span className="text-amber-800">1</span>
+                                  <span className="font-semibold text-amber-950">→ B1 Nivel {rootLvl.level - 1}</span>
+                                </div>
 
-                    {/* Separador elíptico si hay muchos bloques de índice */}
-                    {results.bi > 3 && (
-                      <div className="py-2 text-center text-slate-400 font-bold text-lg tracking-widest">
-                        · · ·
-                      </div>
-                    )}
+                                {rootLvl.entries >= 2 && (
+                                  <div
+                                    data-pointer-from="root_to_next_b2"
+                                    className="flex items-center justify-between px-3 py-1 bg-white hover:bg-amber-100/50"
+                                  >
+                                    <span className="text-amber-800">2</span>
+                                    <span className="font-semibold text-amber-950">→ B2 Nivel {rootLvl.level - 1}</span>
+                                  </div>
+                                )}
 
-                    {/* Último Bloque de Índice B{bi} (si bi >= 3) */}
-                    {results.bi >= 3 && (
-                      <div className="rounded-xl border border-slate-300 bg-slate-50/70 overflow-hidden shadow-xs">
-                        <div className="bg-slate-200/80 px-3 py-1 font-bold text-slate-800 text-center text-[11px]">
-                          B{results.bi}
-                        </div>
-                        <div className="divide-y divide-slate-200 text-[11px] font-mono">
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-slate-700">
-                              {(results.bi - 1) * results.bfri + 1}
-                            </span>
-                            <span className="font-semibold text-slate-900">
-                              Reg {(results.bi - 1) * results.bfri + 1}
-                            </span>
-                          </div>
+                                {rootLvl.entries > 3 && (
+                                  <div className="py-1 text-center text-amber-400 bg-amber-50">
+                                    · · ·
+                                  </div>
+                                )}
 
-                          {results.ri - ((results.bi - 1) * results.bfri + 1) > 1 && (
-                            <div className="py-1 text-center text-slate-400 bg-slate-50">
-                              · · ·
+                                {rootLvl.entries > 2 && (
+                                  <div
+                                    data-pointer-from="root_to_next_blast"
+                                    className="flex items-center justify-between px-3 py-1 bg-white hover:bg-amber-100/50"
+                                  >
+                                    <span className="text-amber-800">{rootLvl.entries}</span>
+                                    <span className="font-semibold text-amber-950">→ B{rootLvl.entries} Nivel {rootLvl.level - 1}</span>
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          )}
+                          </div>
+                        )
+                      })()}
 
+                      {/* Columnas Intermedias (si hay) */}
+                      {results.levels.slice(1, results.levels.length - 1).reverse().map((lvl) => (
+                        <div key={`col-lvl-${lvl.level}`} className="flex flex-col gap-4 w-52 shrink-0">
+                          <div className="flex items-center justify-between border-b border-sky-300 pb-1">
+                            <span className="text-[11px] font-bold text-sky-900 uppercase">
+                              🔷 Nivel {lvl.level}
+                            </span>
+                            <span className="rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-[10px] font-bold">
+                              {lvl.blocks} bloques
+                            </span>
+                          </div>
+
+                          {/* B1 del nivel intermedio */}
                           <div
-                            data-pointer-from="blast_to_blast"
-                            className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                            data-pointer-to="root_to_next_b1"
+                            className="rounded-xl border border-sky-300 bg-sky-50/70 overflow-hidden shadow-xs"
                           >
-                            <span className="text-slate-700">{results.ri}</span>
-                            <span className="font-semibold text-slate-900">
-                              Reg {results.ri}
-                            </span>
+                            <div className="bg-sky-200/80 px-3 py-1 font-bold text-sky-900 text-center text-[11px]">
+                              B1 (Nivel {lvl.level})
+                            </div>
+                            <div className="divide-y divide-sky-100 text-[11px] font-mono">
+                              <div
+                                data-pointer-from={`lvl${lvl.level}_to_next_b1`}
+                                className="flex items-center justify-between px-3 py-1 bg-white"
+                              >
+                                <span className="text-sky-700">1</span>
+                                <span className="font-semibold text-sky-950">→ B1 Nivel {lvl.level - 1}</span>
+                              </div>
+                              <div className="py-1 text-center text-sky-400 bg-sky-50/30">
+                                · · ·
+                              </div>
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-sky-700">{results.bfri}</span>
+                                <span className="font-semibold text-sky-950">→ B{results.bfri} Nivel {lvl.level - 1}</span>
+                              </div>
+                            </div>
                           </div>
 
-                          {/* Espacio libre sin uso del último bloque */}
-                          {results.bi * results.bfri > results.ri && (
-                            <div className="flex items-center justify-center px-3 py-1 bg-slate-100/80 text-[10px] text-slate-500 italic">
-                              {results.ri + 1} - {results.bi * results.bfri} Reg sin uso
+                          {lvl.blocks > 2 && (
+                            <div className="py-1 text-center text-sky-400 font-bold text-lg tracking-widest">
+                              · · ·
+                            </div>
+                          )}
+
+                          {/* Último bloque del nivel intermedio */}
+                          {lvl.blocks >= 2 && (
+                            <div
+                              data-pointer-to="root_to_next_blast"
+                              className="rounded-xl border border-sky-300 bg-sky-50/70 overflow-hidden shadow-xs"
+                            >
+                              <div className="bg-sky-200/80 px-3 py-1 font-bold text-sky-900 text-center text-[11px]">
+                                B{lvl.blocks} (Nivel {lvl.level})
+                              </div>
+                              <div className="divide-y divide-sky-100 text-[11px] font-mono">
+                                <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                  <span className="text-sky-700">{(lvl.blocks - 1) * results.bfri + 1}</span>
+                                  <span className="font-semibold text-sky-950">→ Bloque...</span>
+                                </div>
+                                <div className="py-1 text-center text-sky-400 bg-sky-50/30">
+                                  · · ·
+                                </div>
+                                <div
+                                  data-pointer-from={`lvl${lvl.level}_to_next_blast`}
+                                  className="flex items-center justify-between px-3 py-1 bg-white"
+                                >
+                                  <span className="text-sky-700">{lvl.entries}</span>
+                                  <span className="font-semibold text-sky-950">→ B{lvl.entries} Nivel {lvl.level - 1}</span>
+                                </div>
+                              </div>
                             </div>
                           )}
                         </div>
-                      </div>
-                    )}
-                  </div>
+                      ))}
 
-                  {/* ── COLUMNA DERECHA: BLOQUES DE DATOS ─────────────────── */}
-                  <div className="flex flex-col gap-4">
-                    {/* Bloque B1 de Datos */}
-                    <div
-                      data-pointer-to="b1_to_b1"
-                      className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
-                    >
-                      <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
-                        B1
-                      </div>
-                      <div className="divide-y divide-emerald-100 text-[11px] font-mono">
-                        <div className="flex items-center justify-between px-3 py-1 bg-white">
-                          <span className="text-emerald-700">1</span>
-                          <span className="font-semibold text-emerald-950">Reg 1</span>
+                      {/* Columna Nivel 1 (Base de Índice) */}
+                      <div className="flex flex-col gap-4 w-56 shrink-0">
+                        <div className="flex items-center justify-between border-b border-indigo-300 pb-1">
+                          <span className="text-[11px] font-bold text-indigo-900 uppercase">
+                            📘 Nivel 1 (Base)
+                          </span>
+                          <span className="rounded-full bg-indigo-100 text-indigo-800 px-2 py-0.5 text-[10px] font-bold">
+                            {results.bi} bloques
+                          </span>
                         </div>
 
-                        <div className="flex items-center justify-between px-3 py-1 bg-white">
-                          <span className="text-emerald-700">2</span>
-                          <span className="font-semibold text-emerald-950">Reg 2</span>
+                        {/* Bloque B1 del Nivel 1 */}
+                        <div
+                          data-pointer-to={results.levels.length === 2 ? "root_to_next_b1" : `lvl2_to_next_b1`}
+                          className="rounded-xl border border-indigo-300 bg-indigo-50/70 overflow-hidden shadow-xs"
+                        >
+                          <div className="bg-indigo-200/80 px-3 py-1 font-bold text-indigo-950 text-center text-[11px]">
+                            B1 (Nivel 1)
+                          </div>
+                          <div className="divide-y divide-indigo-100 text-[11px] font-mono">
+                            <div
+                              data-pointer-from="b1_to_b1"
+                              className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                            >
+                              <span className="text-indigo-700">1</span>
+                              <span className="font-semibold text-indigo-950">→ Bloque Datos 1</span>
+                            </div>
+
+                            <div
+                              data-pointer-from="b1_to_b2"
+                              className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                            >
+                              <span className="text-indigo-700">2</span>
+                              <span className="font-semibold text-indigo-950">→ Bloque Datos 2</span>
+                            </div>
+
+                            {results.bfri > 3 && (
+                              <div className="py-1 text-center text-indigo-400 bg-indigo-50/30">
+                                · · ·
+                              </div>
+                            )}
+
+                            <div
+                              data-pointer-from="b1_to_b_last_in_b1"
+                              className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                            >
+                              <span className="text-indigo-700">{results.bfri}</span>
+                              <span className="font-semibold text-indigo-950">
+                                → Bloque Datos {results.bfri}
+                              </span>
+                            </div>
+                          </div>
                         </div>
 
-                        {results.bfr > 3 && (
-                          <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                        {/* Bloque B2 del Nivel 1 (si bi >= 2) */}
+                        {results.bi >= 2 && (
+                          <div
+                            data-pointer-to={results.levels.length === 2 ? "root_to_next_b2" : undefined}
+                            className="rounded-xl border border-indigo-300 bg-indigo-50/70 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-indigo-200/80 px-3 py-1 font-bold text-indigo-950 text-center text-[11px]">
+                              B2 (Nivel 1)
+                            </div>
+                            <div className="divide-y divide-indigo-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-indigo-700">{results.bfri + 1}</span>
+                                <span className="font-semibold text-indigo-950">
+                                  → Bloque Datos {results.bfri + 1}
+                                </span>
+                              </div>
+                              {results.bfri > 2 && (
+                                <div className="py-1 text-center text-indigo-400 bg-indigo-50/30">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-indigo-700">{results.bfri * 2}</span>
+                                <span className="font-semibold text-indigo-950">
+                                  → Bloque Datos {results.bfri * 2}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Separador elíptico */}
+                        {results.bi > 3 && (
+                          <div className="py-2 text-center text-indigo-400 font-bold text-lg tracking-widest">
                             · · ·
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between px-3 py-1 bg-white">
-                          <span className="text-emerald-700">{results.bfr}</span>
-                          <span className="font-semibold text-emerald-950">
-                            Reg {results.bfr}
+                        {/* Último Bloque B{bi} */}
+                        {results.bi >= 3 && (
+                          <div
+                            data-pointer-to={results.levels.length === 2 ? "root_to_next_blast" : undefined}
+                            className="rounded-xl border border-indigo-300 bg-indigo-50/70 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-indigo-200/80 px-3 py-1 font-bold text-indigo-950 text-center text-[11px]">
+                              B{results.bi} (Nivel 1)
+                            </div>
+                            <div className="divide-y divide-indigo-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-indigo-700">
+                                  {(results.bi - 1) * results.bfri + 1}
+                                </span>
+                                <span className="font-semibold text-indigo-950">
+                                  → Bloque {(results.bi - 1) * results.bfri + 1}
+                                </span>
+                              </div>
+
+                              {results.ri - ((results.bi - 1) * results.bfri + 1) > 1 && (
+                                <div className="py-1 text-center text-indigo-400 bg-indigo-50/30">
+                                  · · ·
+                                </div>
+                              )}
+
+                              <div
+                                data-pointer-from="blast_to_blast"
+                                className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                              >
+                                <span className="text-indigo-700">{results.ri}</span>
+                                <span className="font-semibold text-indigo-950">
+                                  → Bloque Datos {results.b}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Columna Final: Archivo de Datos */}
+                      <div className="flex flex-col gap-4 w-60 shrink-0">
+                        <div className="flex items-center justify-between border-b border-emerald-300 pb-1">
+                          <span className="text-[11px] font-bold text-emerald-900 uppercase">
+                            📁 Archivo de Datos
+                          </span>
+                          <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">
+                            {results.b} bloques
                           </span>
                         </div>
+
+                        {/* Bloque B1 de Datos */}
+                        <div
+                          data-pointer-to="b1_to_b1"
+                          className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                        >
+                          <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                            B1 (Datos)
+                          </div>
+                          <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                            <div className="flex items-center justify-between px-3 py-1 bg-white">
+                              <span className="text-emerald-700">1</span>
+                              <span className="font-semibold text-emerald-950">Reg 1</span>
+                            </div>
+                            <div className="flex items-center justify-between px-3 py-1 bg-white">
+                              <span className="text-emerald-700">2</span>
+                              <span className="font-semibold text-emerald-950">Reg 2</span>
+                            </div>
+                            {results.bfr > 3 && (
+                              <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                · · ·
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between px-3 py-1 bg-white">
+                              <span className="text-emerald-700">{results.bfr}</span>
+                              <span className="font-semibold text-emerald-950">
+                                Reg {results.bfr}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Bloque B2 de Datos */}
+                        {results.b >= 2 && (
+                          <div
+                            data-pointer-to="b1_to_b2"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                              B2 (Datos)
+                            </div>
+                            <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.bfr + 1}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.bfr + 1}
+                                </span>
+                              </div>
+                              {results.bfr > 2 && (
+                                <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.bfr * 2}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.bfr * 2}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Bloque B{bfri} de Datos */}
+                        {results.bfri > 2 && results.bfri <= results.b && (
+                          <div
+                            data-pointer-to="b1_to_b_last_in_b1"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                              B{results.bfri} (Datos)
+                            </div>
+                            <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">
+                                  {(results.bfri - 1) * results.bfr + 1}
+                                </span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {(results.bfri - 1) * results.bfr + 1}
+                                </span>
+                              </div>
+                              {results.bfr > 2 && (
+                                <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.bfri * results.bfr}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.bfri * results.bfr}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Separador elíptico antes del último bloque de datos */}
+                        {results.b > results.bfri + 1 && (
+                          <div className="py-1 text-center text-emerald-400 font-bold text-lg tracking-widest">
+                            · · ·
+                          </div>
+                        )}
+
+                        {/* Último Bloque B{b} de Datos */}
+                        {results.b > results.bfri && (
+                          <div
+                            data-pointer-to="blast_to_blast"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                              B{results.b} (Datos)
+                            </div>
+                            <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">
+                                  {(results.b - 1) * results.bfr + 1}
+                                </span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {(results.b - 1) * results.bfr + 1}
+                                </span>
+                              </div>
+                              {results.params.r - ((results.b - 1) * results.bfr + 1) > 1 && (
+                                <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.params.r}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.params.r}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
-
-                    {/* Bloque B2 de Datos */}
-                    {results.b >= 2 && (
-                      <div
-                        data-pointer-to="b1_to_b2"
-                        className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
-                      >
-                        <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
-                          B2
+                  ) : (
+                    /* Vista clásica de 2 columnas para 1 nivel */
+                    <div className="grid grid-cols-2 gap-16 min-w-[650px] px-2 text-xs">
+                      {/* Columna Índice */}
+                      <div className="flex flex-col gap-4">
+                        <div className="flex items-center justify-between border-b border-[#52241A]/10 pb-1">
+                          <span className="text-xs font-bold text-[#52241A] uppercase tracking-wider">
+                            Est. Índice ({results.params.indexType === "primario" ? "no denso" : "denso"})
+                          </span>
+                          <span className="rounded-full bg-blue-100 text-blue-800 px-2.5 py-0.5 text-[10px] font-bold">
+                            {results.bi} bloques
+                          </span>
                         </div>
-                        <div className="divide-y divide-emerald-100 text-[11px] font-mono">
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-emerald-700">{results.bfr + 1}</span>
-                            <span className="font-semibold text-emerald-950">
-                              Reg {results.bfr + 1}
-                            </span>
-                          </div>
 
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-emerald-700">{results.bfr + 2}</span>
-                            <span className="font-semibold text-emerald-950">
-                              Reg {results.bfr + 2}
-                            </span>
+                        <div className="rounded-xl border border-slate-300 bg-slate-50/70 overflow-hidden shadow-xs">
+                          <div className="bg-slate-200/80 px-3 py-1 font-bold text-slate-800 text-center text-[11px]">
+                            B1
                           </div>
-
-                          {results.bfr > 3 && (
-                            <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
-                              · · ·
+                          <div className="divide-y divide-slate-200 text-[11px] font-mono">
+                            <div
+                              data-pointer-from="b1_to_b1"
+                              className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                            >
+                              <span className="text-slate-700">1</span>
+                              <span className="font-semibold text-slate-900">Reg 1</span>
                             </div>
-                          )}
-
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-emerald-700">{results.bfr * 2}</span>
-                            <span className="font-semibold text-emerald-950">
-                              Reg {results.bfr * 2}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Separador elíptico */}
-                    {results.bfr > 2 && results.bfri < results.b && (
-                      <div className="py-1 text-center text-emerald-400 font-bold text-lg tracking-widest">
-                        · · ·
-                      </div>
-                    )}
-
-                    {/* Bloque B{bfri} de Datos (último bloque al que apunta B1) */}
-                    {results.bfri > 2 && results.bfri <= results.b && (
-                      <div
-                        data-pointer-to="b1_to_b_last_in_b1"
-                        className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
-                      >
-                        <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
-                          B{results.bfri}
-                        </div>
-                        <div className="divide-y divide-emerald-100 text-[11px] font-mono">
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-emerald-700">
-                              {(results.bfri - 1) * results.bfr + 1}
-                            </span>
-                            <span className="font-semibold text-emerald-950">
-                              Reg {(results.bfri - 1) * results.bfr + 1}
-                            </span>
-                          </div>
-
-                          {results.bfr > 2 && (
-                            <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
-                              · · ·
+                            <div
+                              data-pointer-from="b1_to_b2"
+                              className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                            >
+                              <span className="text-slate-700">2</span>
+                              <span className="font-semibold text-slate-900">Reg 2</span>
                             </div>
-                          )}
-
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-emerald-700">
-                              {results.bfri * results.bfr}
-                            </span>
-                            <span className="font-semibold text-emerald-950">
-                              Reg {results.bfri * results.bfr}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Separador elíptico antes del último bloque de datos */}
-                    {results.b > results.bfri + 1 && (
-                      <div className="py-1 text-center text-emerald-400 font-bold text-lg tracking-widest">
-                        · · ·
-                      </div>
-                    )}
-
-                    {/* Último Bloque de Datos B{b} */}
-                    {results.b > results.bfri && (
-                      <div
-                        data-pointer-to="blast_to_blast"
-                        className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
-                      >
-                        <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
-                          B{results.b}
-                        </div>
-                        <div className="divide-y divide-emerald-100 text-[11px] font-mono">
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-emerald-700">
-                              {(results.b - 1) * results.bfr + 1}
-                            </span>
-                            <span className="font-semibold text-emerald-950">
-                              Reg {(results.b - 1) * results.bfr + 1}
-                            </span>
-                          </div>
-
-                          {results.params.r - ((results.b - 1) * results.bfr + 1) > 1 && (
-                            <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
-                              · · ·
+                            {results.bfri > 3 && (
+                              <div className="py-1 text-center text-slate-400 bg-slate-50">
+                                · · ·
+                              </div>
+                            )}
+                            <div
+                              data-pointer-from="b1_to_b_last_in_b1"
+                              className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                            >
+                              <span className="text-slate-700">{results.bfri}</span>
+                              <span className="font-semibold text-slate-900">
+                                Reg {results.bfri}
+                              </span>
                             </div>
-                          )}
-
-                          <div className="flex items-center justify-between px-3 py-1 bg-white">
-                            <span className="text-emerald-700">{results.params.r}</span>
-                            <span className="font-semibold text-emerald-950">
-                              Reg {results.params.r}
-                            </span>
                           </div>
-
-                          {/* Espacio libre sin uso del último bloque */}
-                          {results.b * results.bfr > results.params.r && (
-                            <div className="flex items-center justify-center px-3 py-1 bg-emerald-50 text-[10px] text-emerald-700 italic">
-                              {results.params.r + 1} - {results.b * results.bfr} Reg sin uso
-                            </div>
-                          )}
                         </div>
+
+                        {results.bi >= 2 && (
+                          <div className="rounded-xl border border-slate-300 bg-slate-50/70 overflow-hidden shadow-xs">
+                            <div className="bg-slate-200/80 px-3 py-1 font-bold text-slate-800 text-center text-[11px]">
+                              B2
+                            </div>
+                            <div className="divide-y divide-slate-200 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-slate-700">{results.bfri + 1}</span>
+                                <span className="font-semibold text-slate-900">
+                                  Reg {results.bfri + 1}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-slate-700">{results.bfri + 2}</span>
+                                <span className="font-semibold text-slate-900">
+                                  Reg {results.bfri + 2}
+                                </span>
+                              </div>
+                              {results.bfri > 3 && (
+                                <div className="py-1 text-center text-slate-400 bg-slate-50">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-slate-700">{results.bfri * 2}</span>
+                                <span className="font-semibold text-slate-900">
+                                  Reg {results.bfri * 2}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {results.bi > 3 && (
+                          <div className="py-2 text-center text-slate-400 font-bold text-lg tracking-widest">
+                            · · ·
+                          </div>
+                        )}
+
+                        {results.bi >= 3 && (
+                          <div className="rounded-xl border border-slate-300 bg-slate-50/70 overflow-hidden shadow-xs">
+                            <div className="bg-slate-200/80 px-3 py-1 font-bold text-slate-800 text-center text-[11px]">
+                              B{results.bi}
+                            </div>
+                            <div className="divide-y divide-slate-200 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-slate-700">
+                                  {(results.bi - 1) * results.bfri + 1}
+                                </span>
+                                <span className="font-semibold text-slate-900">
+                                  Reg {(results.bi - 1) * results.bfri + 1}
+                                </span>
+                              </div>
+                              {results.ri - ((results.bi - 1) * results.bfri + 1) > 1 && (
+                                <div className="py-1 text-center text-slate-400 bg-slate-50">
+                                  · · ·
+                                </div>
+                              )}
+                              <div
+                                data-pointer-from="blast_to_blast"
+                                className="flex items-center justify-between px-3 py-1 bg-white hover:bg-blue-50/50"
+                              >
+                                <span className="text-slate-700">{results.ri}</span>
+                                <span className="font-semibold text-slate-900">
+                                  Reg {results.ri}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+
+                      {/* Columna Datos */}
+                      <div className="flex flex-col gap-4">
+                        <div className="flex items-center justify-between border-b border-[#52241A]/10 pb-1">
+                          <span className="text-xs font-bold text-[#52241A] uppercase tracking-wider">
+                            Est. Datos
+                          </span>
+                          <span className="rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[10px] font-bold">
+                            {results.b} bloques
+                          </span>
+                        </div>
+
+                        <div
+                          data-pointer-to="b1_to_b1"
+                          className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                        >
+                          <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                            B1
+                          </div>
+                          <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                            <div className="flex items-center justify-between px-3 py-1 bg-white">
+                              <span className="text-emerald-700">1</span>
+                              <span className="font-semibold text-emerald-950">Reg 1</span>
+                            </div>
+                            <div className="flex items-center justify-between px-3 py-1 bg-white">
+                              <span className="text-emerald-700">2</span>
+                              <span className="font-semibold text-emerald-950">Reg 2</span>
+                            </div>
+                            {results.bfr > 3 && (
+                              <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                · · ·
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between px-3 py-1 bg-white">
+                              <span className="text-emerald-700">{results.bfr}</span>
+                              <span className="font-semibold text-emerald-950">
+                                Reg {results.bfr}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {results.b >= 2 && (
+                          <div
+                            data-pointer-to="b1_to_b2"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                              B2
+                            </div>
+                            <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.bfr + 1}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.bfr + 1}
+                                </span>
+                              </div>
+                              {results.bfr > 2 && (
+                                <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.bfr * 2}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.bfr * 2}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {results.bfri > 2 && results.bfri <= results.b && (
+                          <div
+                            data-pointer-to="b1_to_b_last_in_b1"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                              B{results.bfri}
+                            </div>
+                            <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">
+                                  {(results.bfri - 1) * results.bfr + 1}
+                                </span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {(results.bfri - 1) * results.bfr + 1}
+                                </span>
+                              </div>
+                              {results.bfr > 2 && (
+                                <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.bfri * results.bfr}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.bfri * results.bfr}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {results.b > results.bfri && (
+                          <div
+                            data-pointer-to="blast_to_blast"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50/50 overflow-hidden shadow-xs"
+                          >
+                            <div className="bg-emerald-200/80 px-3 py-1 font-bold text-emerald-900 text-center text-[11px]">
+                              B{results.b}
+                            </div>
+                            <div className="divide-y divide-emerald-100 text-[11px] font-mono">
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">
+                                  {(results.b - 1) * results.bfr + 1}
+                                </span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {(results.b - 1) * results.bfr + 1}
+                                </span>
+                              </div>
+                              {results.params.r - ((results.b - 1) * results.bfr + 1) > 1 && (
+                                <div className="py-1 text-center text-emerald-400 bg-emerald-50/30">
+                                  · · ·
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between px-3 py-1 bg-white">
+                                <span className="text-emerald-700">{results.params.r}</span>
+                                <span className="font-semibold text-emerald-950">
+                                  Reg {results.params.r}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          </motion.div>
+            </motion.div>
         ) : (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#52241A]/20 bg-white/60 p-12 text-center shadow-inner">
             <div className="size-16 rounded-2xl bg-[#E6B793]/30 grid place-items-center mb-4 text-[#52241A]">
