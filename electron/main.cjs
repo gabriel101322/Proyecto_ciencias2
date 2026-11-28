@@ -2,12 +2,14 @@ const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 
 function createWindow() {
+  const iconPath = path.join(__dirname, '../public/icon.ico');
   const mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1024,
     minHeight: 700,
     title: 'Ciencias de la Computación 2',
+    icon: iconPath,
     backgroundColor: '#351c15',
     webPreferences: {
       nodeIntegration: false,
